@@ -54,7 +54,13 @@ function render(data) {
   for (const w of [...windows].reverse()) { const row = document.createElement('div'); row.className = 'history-row'; const left = document.createElement('span'); left.textContent = `${time(w.timestamp)} · ${w.quality_approved ? 'Usable' : 'Rejected'}`; const right = document.createElement('strong'); right.textContent = score(w.similarity); row.append(left,right); history.append(row); }
 }
 async function refresh() { const response = await fetch('/api/state'); if (!response.ok) throw Error('Server unavailable'); render(await response.json()); }
-async function post(path, body = {}) { const response = await fetch(path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) }); const result = await response.json(); if (!response.ok) throw Error(result.error ?? 'Request failed'); return result; }
+async function post(path, body = {}) {
+  const response = await fetch(path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  const raw = await response.text();
+  const result = raw ? JSON.parse(raw) : {};
+  if (!response.ok) throw Error(result.error ?? 'Request failed');
+  return result;
+}
 async function action(button, work, errorTarget) { button.disabled = true; try { await work(); } catch (e) { $(errorTarget).textContent = e.message; } finally { await refresh().catch(() => {}); } }
 $('connect-vexo').onclick = () => action($('connect-vexo'), () => post('/api/hardware/vexo/connect'), 'voice-progress');
 async function registerVoice(replace) {

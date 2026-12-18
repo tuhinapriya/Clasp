@@ -159,7 +159,8 @@ class LocalSpeakerVerifier:
                 os.unlink(temporary)
         return {**self.profile_metadata(), **quality_summary(quality)}
 
-    def validate(self, pcm: bytes, source: dict):
+    def validate(self, pcm: bytes, source: dict | None):
+        source = sanitize_audio_source(source)
         now = self._now()
         timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
         expires = VOICE_CONNECTION_EXPIRY
@@ -215,3 +216,31 @@ class LocalSpeakerVerifier:
 
 def quality_summary(quality: dict) -> dict:
     return {key: value for key, value in quality.items() if key != "samples"}
+
+
+def sanitize_audio_source(source: dict | None) -> dict:
+    if not isinstance(source, dict):
+        return {}
+    allowed = {
+        "device": 64,
+        "transport": 24,
+        "codec": 24,
+    }
+    clean: dict[str, str | int | float | bool | None] = {}
+    for key, limit in allowed.items():
+        value = source.get(key)
+        if isinstance(value, str) and value.strip():
+            clean[key] = value.strip()[:limit]
+    for key in ("bandNumber", "sampleRate", "channels", "packetCount"):
+        value = source.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            number = int(value)
+            if 0 <= number <= 1_000_000:
+                clean[key] = number
+    captured = source.get("capturedSeconds")
+    if isinstance(captured, (int, float)) and not isinstance(captured, bool):
+        if 0 <= float(captured) <= 300:
+            clean["capturedSeconds"] = round(float(captured), 3)
+    if isinstance(source.get("rawAudioStored"), bool):
+        clean["rawAudioStored"] = source["rawAudioStored"]
+    return clean
