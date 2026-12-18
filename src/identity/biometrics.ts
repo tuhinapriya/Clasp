@@ -107,7 +107,7 @@ export class BiometricEvidenceService {
       || result.simulated !== false || typeof result.verifier !== 'string' || !result.verifier.trim()
       || !Number.isFinite(verifiedAtMs) || !Number.isFinite(expiresAtMs)
       || verifiedAtMs > now || expiresAtMs <= now || expiresAtMs <= verifiedAtMs
-      || (result.factor === 'polar-ppg' && expiresAtMs - verifiedAtMs > MAX_RESULT_TTL_MS)
+      || expiresAtMs - verifiedAtMs > MAX_RESULT_TTL_MS
       || (result.decision === 'MATCH' && !result.subjectId?.trim())) {
       this.invalidate(result.factor, 'Biometric verification result was malformed, simulated, or outside its validity window.');
       return false;
@@ -165,7 +165,7 @@ export class BiometricEvidenceService {
   private factorSnapshot(factor: BiometricFactor) {
     const result = this.results.get(factor);
     if (!result) return { status: 'UNAVAILABLE' as const, verifier: null, verifiedAt: null, expiresAt: null };
-    if ((factor === 'polar-ppg' && this.now() - result.verifiedAtMs > MAX_RESULT_FRESHNESS_MS) || this.now() >= result.expiresAtMs) {
+    if (this.now() - result.verifiedAtMs > MAX_RESULT_FRESHNESS_MS || this.now() >= result.expiresAtMs) {
       return { status: 'EXPIRED' as const, verifier: result.verifier, verifiedAt: result.verifiedAt, expiresAt: result.expiresAt };
     }
     return { status: result.decision, verifier: result.verifier, verifiedAt: result.verifiedAt, expiresAt: result.expiresAt };

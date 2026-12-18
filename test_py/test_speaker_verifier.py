@@ -55,7 +55,27 @@ class SpeakerVerifierTests(unittest.TestCase):
         self.assertEqual(result["identityId"], profile["identityId"])
         self.assertEqual(result["similarity"], 1.0)
         self.assertEqual(result["audioSource"]["device"], "Vexo-HACK-78")
-        self.assertEqual(result["expiresAt"], "9999-12-31T23:59:59Z")
+        self.assertEqual(result["expiresAt"], "2027-01-15T08:00:15Z")
+
+    def test_validation_sanitizes_audio_source_metadata(self):
+        self.verifier.register(pcm_for(0.1))
+        result = self.verifier.validate(
+            pcm_for(0.1),
+            {
+                "device": "Vexo-HACK-78" * 20,
+                "sampleRate": 16000.9,
+                "packetCount": -2,
+                "capturedSeconds": 400,
+                "rawAudioStored": True,
+                "ignored": {"nested": "value"},
+            },
+        )
+        self.assertIn("device", result["audioSource"])
+        self.assertEqual(len(result["audioSource"]["device"]), 64)
+        self.assertEqual(result["audioSource"]["sampleRate"], 16000)
+        self.assertNotIn("packetCount", result["audioSource"])
+        self.assertNotIn("capturedSeconds", result["audioSource"])
+        self.assertNotIn("ignored", result["audioSource"])
 
     def test_different_speaker_embedding_is_a_mismatch(self):
         self.verifier.register(pcm_for(0.1))

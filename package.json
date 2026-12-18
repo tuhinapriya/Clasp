@@ -13,7 +13,7 @@
     "setup:voice": ".venv/bin/python -m pip install \"av>=16,<17\" \"speechbrain>=1.1,<2\" \"mlx-whisper>=0.4,<1\""
   },
   "dependencies": {
-    "@mastra/core": "latest",
+    "@mastra/core": "1.83.0",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
     "stripe": "^20.0.0",

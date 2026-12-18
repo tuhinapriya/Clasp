@@ -122,9 +122,9 @@ Install the official source and weights locally (outside Git), or set `CLASP_PUL
 
 ```sh
 git clone https://github.com/maxxu05/pulseppg.git .clasp/pulseppg-source
-curl -fL 'https://zenodo.org/records/17345536/files/pulseppg_model_weights.zip?download=1' -o /tmp/clasp-pulseppg-weights.zip
-unzip /tmp/clasp-pulseppg-weights.zip -d /tmp/clasp-pulseppg-weights
-cp /tmp/clasp-pulseppg-weights/pulseppg/experiments/out/pulseppg/checkpoint_best.pkl .clasp/pulseppg-checkpoint.pkl
+curl -fL 'https://zenodo.org/records/17345536/files/pulseppg_model_weights.zip?download=1' -o .clasp/pulseppg-model-weights.zip
+unzip .clasp/pulseppg-model-weights.zip -d .clasp/pulseppg-model-weights
+cp .clasp/pulseppg-model-weights/pulseppg/experiments/out/pulseppg/checkpoint_best.pkl .clasp/pulseppg-checkpoint.pkl
 ```
 
 Run the commands from the Clasp project root, after creating `.clasp/`. Install the PPG module dependencies with `pip install -e '.[dev,papagei]'` from `clasp-ppg`, plus `matplotlib`, `scikit-learn`, and `tqdm` for the official model source.

@@ -30,6 +30,7 @@ test('revokes immediately and enforces tool-specific limits', async () => {
   assert.equal(auth.authorize('other_tool', args).allowed, false);
   assert.equal(auth.authorize('create_test_payment', { ...args, amountCents: 1000 }).allowed, true);
   assert.equal(auth.authorize('create_test_payment', { ...args, amountCents: 1001 }).allowed, false);
+  assert.equal(auth.authorize('create_test_payment', { ...args, currency: 'eur' }).allowed, false);
   auth.revoke();
   assert.equal(auth.authorize('create_test_payment', args).allowed, false);
 });

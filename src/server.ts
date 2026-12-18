@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { Mastra } from '@mastra/core';
+import { z } from 'zod';
 import { AuthorizationService } from './auth/authorization.js';
 import { SimulatedIdentityProvider, hardwareState } from './hardware/contracts.js';
 import type { ConnectionStatus } from './hardware/contracts.js';
@@ -16,17 +17,18 @@ import { VEXO_BAND_NUMBER } from './hardware/vexo-config.js';
 import { ProtectedPaymentTool, requestScope } from './payments/test-payment.js';
 import { createClaspAgent } from './agent/agent.js';
 import { publish, recentEvents, subscribe } from './events.js';
+import { CLASP_DEMO_MERCHANT_ID, FIXED_STRIPE_CURRENCY, IDENTITY_MODE, MAX_TEST_PAYMENT_CENTS, MODEL_ID } from './config.js';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-const identityMode = process.env.CLASP_IDENTITY_MODE === 'development-simulation' ? 'development-simulation' : 'biometric';
+const identityMode = IDENTITY_MODE;
 const biometrics = new BiometricEvidenceService();
 const identityProvider = identityMode === 'development-simulation' ? new SimulatedIdentityProvider() : new BiometricIdentityProvider(biometrics);
 const auth = new AuthorizationService(identityProvider, undefined, undefined, identityMode === 'biometric' ? () => biometrics.authorizationStatus() : undefined);
 const payments = new ProtectedPaymentTool(auth);
 const claspAgent = createClaspAgent(payments);
 const mastra = new Mastra({ agents: { claspAgent } });
-const modelId = process.env.MODEL_ID ?? 'google/gemini-3.8-flash';
+const modelId = MODEL_ID;
 const requestResults = new Map<string, Promise<Record<string, unknown>>>();
 type DemoTurn = { createdAt: number; generation: number; transcript?: string; work?: Promise<Record<string, unknown>> };
 const demoTurns = new Map<string, DemoTurn>();
@@ -105,6 +107,20 @@ app.use(express.json({ limit: '16kb' }));
 app.use(express.static(path.resolve(currentDir, '../public')));
 
 const expectedBandName = `Vexo-HACK-${String(VEXO_BAND_NUMBER).padStart(2, '0')}`;
+const replaceBodySchema = z.object({ replace: z.boolean().optional() }).strict();
+const turnBodySchema = z.object({ turnId: z.string().regex(/^[a-zA-Z0-9_-]{8,80}$/) }).strict();
+const talkBodySchema = z.object({ turnId: z.string().regex(/^[a-zA-Z0-9_-]{8,80}$/).optional() }).strict();
+const microphoneBodySchema = z.object({ active: z.boolean() }).strict();
+const agentMessageSchema = z.object({
+  text: z.string().trim().min(1).max(1000),
+  requestId: z.string().regex(/^[a-zA-Z0-9_-]{8,80}$/).optional(),
+}).strict();
+
+function parseBody<T>(schema: z.ZodSchema<T>, body: unknown): { ok: true; data: T } | { ok: false; message: string } {
+  const parsed = schema.safeParse(body ?? {});
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Invalid request body.' };
+  return { ok: true, data: parsed.data };
+}
 
 function setVexoConnection(status: ConnectionStatus, detail: string, bandNumber: number | null = null, name: string | null = null) {
   hardwareState.vexo.status = status;
@@ -117,16 +133,18 @@ function setVexoConnection(status: ConnectionStatus, detail: string, bandNumber:
 
 app.get('/api/state', (_req, res) => {
   const events = recentEvents(160);
+  const identity = auth.snapshot();
+  const profile = polarProfileStatus();
   res.json({
-    identity: auth.snapshot(),
+    identity,
     identityMode,
     biometrics: biometrics.snapshot(),
     voiceProfile: voiceProfileMetadata(),
-    polarVerifier: { running: polarWorker !== null, profileRegistered: polarProfileStatus().registered, profile: polarProfileStatus(), device: polarDevice, latestVerification: polarLastVerification },
-    identityView: identityView(auth.snapshot(), biometrics.authorizationStatus(), identityMode === 'development-simulation', lastAuthenticatedAt),
+    polarVerifier: { running: polarWorker !== null, profileRegistered: profile.registered, profile, device: polarDevice, latestVerification: polarLastVerification },
+    identityView: identityView(identity, biometrics.authorizationStatus(), identityMode === 'development-simulation', lastAuthenticatedAt),
     hardware: { ...hardwareState, vexo: { ...hardwareState.vexo, expectedBandNumber: VEXO_BAND_NUMBER } },
     agent: { framework: 'Mastra', provider: 'Google', model: modelId, configured: Boolean(process.env.GOOGLE_API_KEY), mode: process.env.GOOGLE_API_KEY ? 'real-llm-configured' : 'unavailable' },
-    stripe: { configured: Boolean(process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_')), mode: 'test', merchantId: process.env.CLASP_DEMO_MERCHANT_ID ?? 'clasp_demo_merchant' },
+    stripe: { configured: Boolean(process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_')), mode: 'test', merchantId: CLASP_DEMO_MERCHANT_ID, currency: FIXED_STRIPE_CURRENCY, limitCents: MAX_TEST_PAYMENT_CENTS },
     events,
     audit: events.filter((event) => event.type === 'audit.entry').reverse(),
   });
@@ -142,7 +160,9 @@ app.post('/api/identity/revoke', (_req, res) => res.json(auth.revoke()));
 async function startPolarWorker(req: express.Request, res: express.Response, enroll: boolean) {
   if (identityMode !== 'biometric') return res.status(403).json({ error: 'Polar biometric worker is disabled in development simulation mode.' });
   if (polarWorker) return res.status(409).json({ error: 'Polar worker is already running.' });
-  const replace = req.body?.replace === true;
+  const parsed = parseBody(replaceBodySchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.message });
+  const replace = parsed.data.replace === true;
   if (enroll && polarProfileStatus().existing && !replace) return res.status(409).json({ error: 'A PPG profile exists. Explicit re-enrollment is required.' });
   if (enroll) biometrics.invalidate('polar-ppg', 'PPG enrollment started; fresh verification is required.');
   const moduleDir = path.join(projectRoot, 'clasp-ppg');
@@ -415,7 +435,9 @@ app.post('/api/demo/listen', (req, res) => {
 });
 
 app.post('/api/demo/run', async (req, res) => {
-  const turnId = typeof req.body?.turnId === 'string' ? req.body.turnId : '';
+  const parsed = parseBody(turnBodySchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.message });
+  const { turnId } = parsed.data;
   const turn = demoTurns.get(turnId);
   if (!turn || Date.now() - turn.createdAt >= 120_000 || !turn.transcript || turn.generation !== vexoBridgeGeneration || hardwareState.vexo.status !== 'connected') return res.status(409).json({ error: 'No fresh completed Vexo recording is available. Start listening again.' });
   if (!process.env.GOOGLE_API_KEY) return res.status(503).json({ error: 'Google model is not configured.' });
@@ -435,7 +457,9 @@ app.post('/api/voice/register', (req, res) => {
   if (!vexoBridgeReady || hardwareState.vexo.status !== 'connected' || !vexoBridge?.stdin.writable) return res.status(409).json({ error: 'Connect Vexo-HACK-78 in Clasp before registering a voice.' });
   if (voiceCaptureActive) return res.status(409).json({ error: 'Another Vexo voice capture is already active.' });
   const existing = voiceProfileMetadata();
-  const replace = req.body?.replace === true;
+  const parsed = parseBody(replaceBodySchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.message });
+  const replace = parsed.data.replace === true;
   if (existing.registered && !replace) return res.status(409).json({ requiresConfirmation: true, profile: existing, error: 'A voice profile already exists. Confirm explicit re-enrollment to replace it.' });
   biometrics.invalidate('voice-speaker', 'Voice enrollment started; fresh speaker verification is required.');
   voiceCaptureActive = true;
@@ -464,7 +488,9 @@ app.post('/api/voice/stop', (_req, res) => {
 app.post('/api/voice/talk', (req, res) => {
   if (!vexoBridgeReady || hardwareState.vexo.status !== 'connected' || !vexoBridge?.stdin.writable) return res.status(409).json({ error: 'Connect Vexo-HACK-78 in Clasp before speaking to the agent.' });
   if (voiceCaptureActive) return res.status(409).json({ error: 'Another Vexo voice capture is already active.' });
-  const turnId = typeof req.body?.turnId === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(req.body.turnId) ? req.body.turnId : randomUUID();
+  const parsed = parseBody(talkBodySchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.message });
+  const turnId = parsed.data.turnId ?? randomUUID();
   voiceCaptureActive = true;
   vexoBridge.stdin.write(`${JSON.stringify({ command: 'capture-voice', kind: 'agent-turn', turnId })}\n`);
   publish('voice.agent_turn.requested', { turnId, identityId: voiceProfileMetadata().identityId, source: 'Vexo Open Kit microphone' });
@@ -473,11 +499,12 @@ app.post('/api/voice/talk', (req, res) => {
 
 app.post('/api/hardware/vexo/microphone', (req, res) => {
   if (!vexoBridgeReady || hardwareState.vexo.status !== 'connected') return res.status(409).json({ error: 'Vexo is not connected.' });
-  if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'Microphone active must be true or false.' });
-  const command = req.body.active ? 'microphone-on' : 'microphone-off';
+  const parsed = parseBody(microphoneBodySchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.message });
+  const command = parsed.data.active ? 'microphone-on' : 'microphone-off';
   if (!vexoBridge?.stdin.writable) return res.status(409).json({ error: 'Vexo bridge is unavailable.' });
   vexoBridge.stdin.write(`${JSON.stringify({ command })}\n`);
-  res.json({ accepted: true, active: req.body.active, rawAudioForwarded: false });
+  res.json({ accepted: true, active: parsed.data.active, rawAudioForwarded: false });
 });
 
 app.get('/api/events', (req, res) => {
@@ -490,9 +517,10 @@ app.get('/api/events', (req, res) => {
 });
 
 app.post('/api/agent/message', async (req, res) => {
-  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
-  const requestId = typeof req.body?.requestId === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(req.body.requestId) ? req.body.requestId : randomUUID();
-  if (!text || text.length > 1000) return res.status(400).json({ error: 'Enter a request up to 1,000 characters.' });
+  const parsed = parseBody(agentMessageSchema, req.body);
+  if (!parsed.ok) return res.status(400).json({ error: parsed.message });
+  const { text } = parsed.data;
+  const requestId = parsed.data.requestId ?? randomUUID();
   if (!process.env.GOOGLE_API_KEY) {
     publish('agent.request.rejected', { requestId, provider: 'Google', model: modelId, usedRealLlm: false, reason: 'GOOGLE_API_KEY is missing.' });
     return res.status(503).json({ error: 'Google model is not configured. Set GOOGLE_API_KEY in .env; no local parser fallback is used.', model: modelId, usedRealLlm: false });

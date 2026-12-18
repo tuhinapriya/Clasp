@@ -68,3 +68,28 @@ npm run check
 npm test
 cd clasp-ppg && .venv/bin/python -m pytest -q
 ```
+
+## Reproducible local validation
+
+Use isolated virtual environments and run only local test-mode checks:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -U pip numpy scipy
+npm ci
+npm run check
+node --import tsx --test test/*.test.ts
+.venv/bin/python -m unittest discover -s test_py
+.venv/bin/python -m pytest -q clasp-ppg/tests
+```
+
+CI runs the same TypeScript and Python checks in `.github/workflows/ci.yml`.
+
+## Experimental scope and non-production limits
+
+- Clasp is a **research/demo prototype**. It is not production-ready biometric authentication or a production payment system.
+- Stripe use is restricted to **test mode only** and a fixed demo merchant/amount policy.
+- PPG matching and thresholds are experimental and may return `UNCERTAIN` by design.
+- Do not claim liveness guarantees, spoof resistance, clinical capability, or deployment-grade biometric accuracy from this repository.
+
+See [docs/architecture-and-evaluation.md](docs/architecture-and-evaluation.md) for a precise architecture boundary and evaluation/claims guidance.

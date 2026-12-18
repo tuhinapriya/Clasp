@@ -83,11 +83,14 @@ function eventDescription(event) {
   const d = event.data ?? {};
   if (event.type === 'audit.entry') {
     const action = d.requestedAction ?? {};
-    const amount = action.amountUsd != null ? `$${Number(action.amountUsd).toFixed(2)}` : '';
+    const amount = action.amountCents != null ? `$${(Number(action.amountCents) / 100).toFixed(2)}` : '';
     return `${amount} ${action.tool ?? ''} · ${d.reason ?? ''}`.trim();
   }
   if (event.type === 'authorization.decision') return `${d.tool ?? 'tool'} · ${d.reason ?? ''}`;
-  if (event.type === 'agent.tool.requested' || event.type === 'agent.tool.proposed') return `${d.tool ?? 'payment tool'} requested${d.amountUsd != null ? ` · $${Number(d.amountUsd).toFixed(2)}` : ''}`;
+  if (event.type === 'agent.tool.requested' || event.type === 'agent.tool.proposed') {
+    const cents = d.requestedAction?.amountCents;
+    return `${d.tool ?? 'payment tool'} requested${cents != null ? ` · $${(Number(cents) / 100).toFixed(2)}` : ''}`;
+  }
   if (event.type === 'identity.biometric_factors') return `Voice speaker: ${d.voiceSpeaker}; Polar PPG identity: ${d.polarPpg} · ${d.reason ?? ''}`;
   if (event.type === 'identity.voice_verification') return `Speaker ${d.decision} · ${d.similarity == null ? 'similarity unavailable' : `cosine ${Number(d.similarity).toFixed(3)}`} · ${d.reason ?? ''}`;
   if (event.type.startsWith('identity.')) return d.reason ?? event.type.replace('identity.', 'Identity ');
@@ -232,7 +235,9 @@ async function loadState() {
   $('#vexo-connect').textContent = `Connect band ${state.bandNumber}`;
   $('#vexo-connect').disabled = !state.vexoSdkReady;
   applyVexoState(data.hardware.vexo);
-  $('#payment-limit').textContent = '$5.00 · USD · demo merchant';
+  const amount = Number(data.stripe?.limitCents ?? 500);
+  const currency = String(data.stripe?.currency ?? 'usd').toUpperCase();
+  $('#payment-limit').textContent = `$${(amount / 100).toFixed(2)} · ${currency} · demo merchant`;
   $('#today-date').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).toUpperCase();
   for (const event of data.events ?? []) {
     addEvent(event, false);
@@ -261,7 +266,8 @@ function connectEvents() {
 
 async function post(path, body = {}) {
   const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const result = await response.json();
+  const raw = await response.text();
+  const result = raw ? JSON.parse(raw) : {};
   if (!response.ok) throw new Error(result.error ?? 'Request failed');
   return result;
 }

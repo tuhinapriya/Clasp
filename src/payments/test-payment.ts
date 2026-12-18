@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { publish } from '../events.js';
 import { AuthorizationService } from '../auth/authorization.js';
+import { FIXED_STRIPE_CURRENCY } from '../config.js';
 
 export const requestScope = new AsyncLocalStorage<{ requestId: string; demo?: boolean; isStillValid?: () => boolean; getEvidence?: () => unknown }>();
 export interface PaymentGateway {
@@ -40,7 +41,7 @@ export class ProtectedPaymentTool {
   private outcomes = new Map<string, Promise<PaymentOutcome>>();
   constructor(private readonly auth: AuthorizationService, private readonly gatewayFactory: () => PaymentGateway = () => new StripeTestGateway()) {}
 
-  async execute(input: { amountUsd: number; merchantId: string }): Promise<PaymentOutcome> {
+  async execute(input: { amountCents: number; merchantId: string }): Promise<PaymentOutcome> {
     const requestId = requestScope.getStore()?.requestId ?? randomUUID();
     const prior = this.outcomes.get(requestId);
     if (prior) return prior;
@@ -57,11 +58,11 @@ export class ProtectedPaymentTool {
     return outcome;
   }
 
-  private async runOnce(input: { amountUsd: number; merchantId: string }, requestId: string): Promise<PaymentOutcome> {
-    const args = { amountCents: Math.round(input.amountUsd * 100), merchantId: input.merchantId, currency: process.env.STRIPE_CURRENCY ?? 'usd' };
-    publish('agent.tool.requested', { requestId, tool: 'create_test_payment', requestedAction: { amountUsd: input.amountUsd, merchantId: input.merchantId, currency: args.currency } });
+  private async runOnce(input: { amountCents: number; merchantId: string }, requestId: string): Promise<PaymentOutcome> {
+    const args = { amountCents: input.amountCents, merchantId: input.merchantId, currency: FIXED_STRIPE_CURRENCY };
+    publish('agent.tool.requested', { requestId, tool: 'create_test_payment', requestedAction: { amountCents: input.amountCents, merchantId: input.merchantId, currency: args.currency } });
 
-    const requestedAction = { tool: 'create_test_payment', amountUsd: input.amountUsd, merchantId: input.merchantId };
+    const requestedAction = { tool: 'create_test_payment', amountCents: input.amountCents, merchantId: input.merchantId };
     const scope = requestScope.getStore();
     if (scope?.demo) {
       publish('demo.boundary', { requestId, simulated: false, biometrics: scope.getEvidence?.() });
