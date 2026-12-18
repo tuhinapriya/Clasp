@@ -13,15 +13,13 @@ test('invalid numeric environment values fall back to safe defaults', async () =
   const previous = {
     MAX_TEST_PAYMENT_CENTS: process.env.MAX_TEST_PAYMENT_CENTS,
     SESSION_TTL_SECONDS: process.env.SESSION_TTL_SECONDS,
-    STRIPE_CURRENCY: process.env.STRIPE_CURRENCY,
   };
   process.env.MAX_TEST_PAYMENT_CENTS = 'nan';
   process.env.SESSION_TTL_SECONDS = '-20';
-  process.env.STRIPE_CURRENCY = ' ';
   const config = await loadConfig();
   assert.equal(config.MAX_TEST_PAYMENT_CENTS, 1000);
   assert.equal(config.SESSION_TTL_SECONDS, 120);
-  assert.equal(config.STRIPE_CURRENCY, 'usd');
+  assert.equal(config.FIXED_STRIPE_CURRENCY, 'usd');
   restore(previous);
 });
 

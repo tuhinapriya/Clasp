@@ -1,6 +1,6 @@
 import { publish } from '../events.js';
 import type { IdentityProvider } from '../hardware/contracts.js';
-import { CLASP_DEMO_MERCHANT_ID, MAX_TEST_PAYMENT_CENTS, SESSION_TTL_SECONDS, STRIPE_CURRENCY } from '../config.js';
+import { CLASP_DEMO_MERCHANT_ID, FIXED_STRIPE_CURRENCY, MAX_TEST_PAYMENT_CENTS, SESSION_TTL_SECONDS } from '../config.js';
 
 export type IdentityState = 'LOCKED' | 'AUTHENTICATED' | 'EXPIRED';
 export type IdentitySnapshot = {
@@ -27,7 +27,7 @@ const policies: Record<string, Policy> = {
     if (args.amountCents > MAX_TEST_PAYMENT_CENTS) return `Amount exceeds the $${(MAX_TEST_PAYMENT_CENTS / 100).toFixed(2)} demo limit.`;
     if (!/^[a-zA-Z0-9_]{3,64}$/.test(args.merchantId)) return 'Merchant ID format is invalid.';
     if (args.merchantId !== CLASP_DEMO_MERCHANT_ID) return 'Merchant is not on the Clasp demo allowlist.';
-    if (args.currency !== STRIPE_CURRENCY) return `Only ${STRIPE_CURRENCY.toUpperCase()} is enabled for the demo merchant.`;
+    if (args.currency !== FIXED_STRIPE_CURRENCY) return 'Only USD is enabled for the demo merchant.';
     return null;
   },
 };

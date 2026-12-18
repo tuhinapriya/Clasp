@@ -18,7 +18,16 @@ MIN_SPEECH_SECONDS = 2.5
 MIN_SPEECH_RATIO = 0.30
 MATCH_THRESHOLD = float(os.environ.get("CLASP_VOICE_MATCH_THRESHOLD", "0.28"))
 MISMATCH_THRESHOLD = float(os.environ.get("CLASP_VOICE_MISMATCH_THRESHOLD", "0.22"))
-VOICE_CONNECTION_EXPIRY = "9999-12-31T23:59:59Z"
+
+
+def _voice_ttl_seconds() -> int:
+    try:
+        return max(5, min(30, int(os.environ.get("CLASP_VOICE_EVIDENCE_TTL_SECONDS", "15"))))
+    except ValueError:
+        return 15
+
+
+VOICE_EVIDENCE_TTL_SECONDS = _voice_ttl_seconds()
 
 
 class VoiceQualityError(Exception):
@@ -163,7 +172,7 @@ class LocalSpeakerVerifier:
         source = sanitize_audio_source(source)
         now = self._now()
         timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
-        expires = VOICE_CONNECTION_EXPIRY
+        expires = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now + VOICE_EVIDENCE_TTL_SECONDS))
         base = {
             "factor": "voice-speaker",
             "identityId": None,

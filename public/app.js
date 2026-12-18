@@ -83,11 +83,14 @@ function eventDescription(event) {
   const d = event.data ?? {};
   if (event.type === 'audit.entry') {
     const action = d.requestedAction ?? {};
-    const amount = action.amountUsd != null ? `$${Number(action.amountUsd).toFixed(2)}` : '';
+    const amount = action.amountCents != null ? `$${(Number(action.amountCents) / 100).toFixed(2)}` : '';
     return `${amount} ${action.tool ?? ''} · ${d.reason ?? ''}`.trim();
   }
   if (event.type === 'authorization.decision') return `${d.tool ?? 'tool'} · ${d.reason ?? ''}`;
-  if (event.type === 'agent.tool.requested' || event.type === 'agent.tool.proposed') return `${d.tool ?? 'payment tool'} requested${d.amountUsd != null ? ` · $${Number(d.amountUsd).toFixed(2)}` : ''}`;
+  if (event.type === 'agent.tool.requested' || event.type === 'agent.tool.proposed') {
+    const cents = d.requestedAction?.amountCents;
+    return `${d.tool ?? 'payment tool'} requested${cents != null ? ` · $${(Number(cents) / 100).toFixed(2)}` : ''}`;
+  }
   if (event.type === 'identity.biometric_factors') return `Voice speaker: ${d.voiceSpeaker}; Polar PPG identity: ${d.polarPpg} · ${d.reason ?? ''}`;
   if (event.type === 'identity.voice_verification') return `Speaker ${d.decision} · ${d.similarity == null ? 'similarity unavailable' : `cosine ${Number(d.similarity).toFixed(3)}`} · ${d.reason ?? ''}`;
   if (event.type.startsWith('identity.')) return d.reason ?? event.type.replace('identity.', 'Identity ');

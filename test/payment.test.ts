@@ -12,7 +12,7 @@ test('denied action never invokes payment gateway', async () => {
   let calls = 0;
   const gateway: PaymentGateway = { create: async () => { calls++; return result; } };
   const tool = new ProtectedPaymentTool(auth, () => gateway);
-  const output = await requestScope.run({ requestId: 'denied-request-1' }, () => tool.execute({ amountUsd: 5, merchantId: 'clasp_demo_merchant' }));
+  const output = await requestScope.run({ requestId: 'denied-request-1' }, () => tool.execute({ amountCents: 500, merchantId: 'clasp_demo_merchant' }));
   assert.equal(output.decision, 'DENY');
   assert.equal(output.stripeCalled, false);
   assert.equal(calls, 0);
@@ -24,7 +24,7 @@ test('authorized action reaches Stripe once and duplicate request is idempotent'
   let calls = 0;
   const gateway: PaymentGateway = { create: async () => { calls++; return result; } };
   const tool = new ProtectedPaymentTool(auth, () => gateway);
-  const run = () => requestScope.run({ requestId: 'allowed-request-1' }, () => tool.execute({ amountUsd: 5, merchantId: 'clasp_demo_merchant' }));
+  const run = () => requestScope.run({ requestId: 'allowed-request-1' }, () => tool.execute({ amountCents: 500, merchantId: 'clasp_demo_merchant' }));
   const [first, duplicate] = await Promise.all([run(), run()]);
   assert.equal(first.ok, true);
   assert.equal(first.paymentIntent?.livemode, false);
@@ -32,14 +32,29 @@ test('authorized action reaches Stripe once and duplicate request is idempotent'
   assert.equal(calls, 1);
 });
 
-test('an authorized ten-dollar test payment reaches the gateway for 1000 cents', async () => {
+test('an authorized ten-dollar test payment reaches the gateway for exact integer cents', async () => {
   const auth = new AuthorizationService(provider);
   await auth.authenticate();
   let amount = 0;
   const gateway: PaymentGateway = { create: async (input) => { amount = input.amount; return { ...result, amount: input.amount, amount_received: input.amount }; } };
-  const output = await requestScope.run({ requestId: 'allowed-ten-dollar-test' }, () => new ProtectedPaymentTool(auth, () => gateway).execute({ amountUsd: 10, merchantId: 'clasp_demo_merchant' }));
+  const output = await requestScope.run({ requestId: 'allowed-ten-dollar-test' }, () => new ProtectedPaymentTool(auth, () => gateway).execute({ amountCents: 1000, merchantId: 'clasp_demo_merchant' }));
   assert.equal(output.decision, 'ALLOW');
   assert.equal(amount, 1000);
+});
+
+test('fractional cents are rejected and never reach Stripe', async () => {
+  const auth = new AuthorizationService(provider);
+  await auth.authenticate();
+  let calls = 0;
+  const gateway: PaymentGateway = { create: async () => { calls++; return result; } };
+  const output = await requestScope.run(
+    { requestId: 'fractional-cents-001' },
+    // Runtime protection for untyped callers.
+    () => new ProtectedPaymentTool(auth, () => gateway).execute({ amountCents: 1000.5 as number, merchantId: 'clasp_demo_merchant' }),
+  );
+  assert.equal(output.decision, 'DENY');
+  assert.equal(output.stripeCalled, false);
+  assert.equal(calls, 0);
 });
 
 

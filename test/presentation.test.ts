@@ -11,7 +11,7 @@ function setup() {
  const gateway: PaymentGateway = {create: async()=>{calls++;return {id:'pi_test',status:'succeeded',livemode:false,amount:500,currency:'usd',amount_received:500}}};
  const tool = new ProtectedPaymentTool(auth,()=>gateway);
  const record=(factor:'voice-speaker'|'polar-ppg',decision:'MATCH'|'UNCERTAIN')=>{const now=Date.now();evidence.record({factor,decision,subjectId:decision==='MATCH'?'primary-user':null,verifiedAt:new Date(now).toISOString(),expiresAt:new Date(now+15000).toISOString(),verifier:'fixture',simulated:false});};
- const run=(id:string,isStillValid=()=>true)=>requestScope.run({requestId:id,demo:true,isStillValid},()=>tool.execute({amountUsd:5,merchantId:'clasp_demo_merchant'}));
+ const run=(id:string,isStillValid=()=>true)=>requestScope.run({requestId:id,demo:true,isStillValid},()=>tool.execute({amountCents:500,merchantId:'clasp_demo_merchant'}));
  return {evidence,auth,record,run,calls:()=>calls};
 }
 

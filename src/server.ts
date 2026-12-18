@@ -17,7 +17,7 @@ import { VEXO_BAND_NUMBER } from './hardware/vexo-config.js';
 import { ProtectedPaymentTool, requestScope } from './payments/test-payment.js';
 import { createClaspAgent } from './agent/agent.js';
 import { publish, recentEvents, subscribe } from './events.js';
-import { CLASP_DEMO_MERCHANT_ID, IDENTITY_MODE, MAX_TEST_PAYMENT_CENTS, MODEL_ID, STRIPE_CURRENCY } from './config.js';
+import { CLASP_DEMO_MERCHANT_ID, FIXED_STRIPE_CURRENCY, IDENTITY_MODE, MAX_TEST_PAYMENT_CENTS, MODEL_ID } from './config.js';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -144,7 +144,7 @@ app.get('/api/state', (_req, res) => {
     identityView: identityView(identity, biometrics.authorizationStatus(), identityMode === 'development-simulation', lastAuthenticatedAt),
     hardware: { ...hardwareState, vexo: { ...hardwareState.vexo, expectedBandNumber: VEXO_BAND_NUMBER } },
     agent: { framework: 'Mastra', provider: 'Google', model: modelId, configured: Boolean(process.env.GOOGLE_API_KEY), mode: process.env.GOOGLE_API_KEY ? 'real-llm-configured' : 'unavailable' },
-    stripe: { configured: Boolean(process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_')), mode: 'test', merchantId: CLASP_DEMO_MERCHANT_ID, currency: STRIPE_CURRENCY, limitCents: MAX_TEST_PAYMENT_CENTS },
+    stripe: { configured: Boolean(process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_')), mode: 'test', merchantId: CLASP_DEMO_MERCHANT_ID, currency: FIXED_STRIPE_CURRENCY, limitCents: MAX_TEST_PAYMENT_CENTS },
     events,
     audit: events.filter((event) => event.type === 'audit.entry').reverse(),
   });

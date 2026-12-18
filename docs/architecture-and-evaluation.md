@@ -17,7 +17,7 @@ If evidence is missing, stale, malformed, mismatched, or disconnected, Clasp den
 
 - Stripe **test** keys only (`sk_test_...`).
 - Merchant restricted to `CLASP_DEMO_MERCHANT_ID`.
-- Currency restricted to `STRIPE_CURRENCY` (default USD).
+- Currency fixed to USD in policy and tool execution (`usd` only).
 - Amount capped by `MAX_TEST_PAYMENT_CENTS` (default 1000 = $10.00).
 - Duplicate requests are deduplicated by request-scoped idempotency keys.
 

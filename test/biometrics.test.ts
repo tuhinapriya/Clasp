@@ -8,16 +8,30 @@ import { ProtectedPaymentTool, requestScope, type PaymentGateway } from '../src/
 const args = { amountCents: 500, merchantId: 'clasp_demo_merchant', currency: 'usd' };
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-test('voice evidence remains available until explicitly invalidated while stale PPG expires', () => {
+test('voice match evidence must be short-lived and bounded', () => {
   let now = 10_000;
   const evidence = new BiometricEvidenceService(() => now);
-  assert.equal(evidence.record({ factor: 'voice-speaker', decision: 'MATCH', subjectId: 'primary-user', verifier: 'voice', verifiedAt: new Date(now).toISOString(), expiresAt: '9999-12-31T23:59:59Z', simulated: false }), true);
-  assert.equal(evidence.record({ factor: 'polar-ppg', decision: 'MATCH', subjectId: 'primary-user', verifier: 'polar', verifiedAt: new Date(now).toISOString(), expiresAt: new Date(now + 15_000).toISOString(), simulated: false }), true);
-  now += 60_000;
-  assert.equal(evidence.snapshot().voiceSpeaker.status, 'MATCH');
-  assert.equal(evidence.snapshot().polarPpg.status, 'EXPIRED');
-  evidence.invalidate('voice-speaker', 'Vexo disconnected');
+  assert.equal(evidence.record({
+    factor: 'voice-speaker', decision: 'MATCH', subjectId: 'primary-user', verifier: 'voice',
+    verifiedAt: new Date(now).toISOString(), expiresAt: '9999-12-31T23:59:59Z', simulated: false,
+  }), false);
   assert.equal(evidence.snapshot().voiceSpeaker.status, 'UNAVAILABLE');
+});
+
+test('freshness timeout applies to both voice and Polar factors', () => {
+  let now = 10_000;
+  const evidence = new BiometricEvidenceService(() => now);
+  assert.equal(evidence.record({
+    factor: 'voice-speaker', decision: 'MATCH', subjectId: 'primary-user', verifier: 'voice',
+    verifiedAt: new Date(now).toISOString(), expiresAt: new Date(now + 30_000).toISOString(), simulated: false,
+  }), true);
+  assert.equal(evidence.record({
+    factor: 'polar-ppg', decision: 'MATCH', subjectId: 'primary-user', verifier: 'polar',
+    verifiedAt: new Date(now).toISOString(), expiresAt: new Date(now + 30_000).toISOString(), simulated: false,
+  }), true);
+  now += 15_001;
+  assert.equal(evidence.snapshot().voiceSpeaker.status, 'EXPIRED');
+  assert.equal(evidence.snapshot().polarPpg.status, 'EXPIRED');
 });
 
 function setup() {
@@ -69,7 +83,7 @@ test('both factors automatically authorize the protected payment tool without a 
     return { id: 'pi_biometric_test', status: 'succeeded', livemode: false, amount: 500, currency: 'usd', amount_received: 500 };
   } };
   const payments = new ProtectedPaymentTool(auth, () => gateway);
-  const outcome = await requestScope.run({ requestId: 'biometric-allow-001' }, () => payments.execute({ amountUsd: 5, merchantId: 'clasp_demo_merchant' }));
+  const outcome = await requestScope.run({ requestId: 'biometric-allow-001' }, () => payments.execute({ amountCents: 500, merchantId: 'clasp_demo_merchant' }));
   assert.equal(outcome.decision, 'ALLOW');
   assert.equal(outcome.paymentIntent?.id, 'pi_biometric_test');
   assert.equal(calls, 1);
@@ -85,7 +99,7 @@ test('a single biometric factor cannot reach the protected payment gateway', asy
     return { id: 'pi_should_not_exist', status: 'succeeded', livemode: false, amount: 500, currency: 'usd', amount_received: 500 };
   } };
   const payments = new ProtectedPaymentTool(auth, () => gateway);
-  const outcome = await requestScope.run({ requestId: 'biometric-deny-001' }, () => payments.execute({ amountUsd: 5, merchantId: 'clasp_demo_merchant' }));
+  const outcome = await requestScope.run({ requestId: 'biometric-deny-001' }, () => payments.execute({ amountCents: 500, merchantId: 'clasp_demo_merchant' }));
   assert.equal(outcome.decision, 'DENY');
   assert.equal(outcome.stripeCalled, false);
   assert.equal(calls, 0);
