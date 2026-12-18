@@ -1,5 +1,6 @@
 import { publish } from '../events.js';
 import type { IdentityProvider } from '../hardware/contracts.js';
+import { CLASP_DEMO_MERCHANT_ID, MAX_TEST_PAYMENT_CENTS, SESSION_TTL_SECONDS, STRIPE_CURRENCY } from '../config.js';
 
 export type IdentityState = 'LOCKED' | 'AUTHENTICATED' | 'EXPIRED';
 export type IdentitySnapshot = {
@@ -23,11 +24,10 @@ type Policy = (args: PaymentArgs) => string | null;
 const policies: Record<string, Policy> = {
   create_test_payment: (args) => {
     if (!Number.isInteger(args.amountCents) || args.amountCents < 1) return 'Amount must be a positive integer number of cents.';
-    const max = Number(process.env.MAX_TEST_PAYMENT_CENTS ?? 1000);
-    if (args.amountCents > max) return `Amount exceeds the $${(max / 100).toFixed(2)} demo limit.`;
-    const merchant = process.env.CLASP_DEMO_MERCHANT_ID ?? 'clasp_demo_merchant';
-    if (args.merchantId !== merchant) return 'Merchant is not on the Clasp demo allowlist.';
-    if (args.currency !== 'usd') return 'Only USD is enabled for the demo merchant.';
+    if (args.amountCents > MAX_TEST_PAYMENT_CENTS) return `Amount exceeds the $${(MAX_TEST_PAYMENT_CENTS / 100).toFixed(2)} demo limit.`;
+    if (!/^[a-zA-Z0-9_]{3,64}$/.test(args.merchantId)) return 'Merchant ID format is invalid.';
+    if (args.merchantId !== CLASP_DEMO_MERCHANT_ID) return 'Merchant is not on the Clasp demo allowlist.';
+    if (args.currency !== STRIPE_CURRENCY) return `Only ${STRIPE_CURRENCY.toUpperCase()} is enabled for the demo merchant.`;
     return null;
   },
 };
@@ -41,7 +41,7 @@ export class AuthorizationService {
 
   constructor(
     private readonly provider: IdentityProvider,
-    private readonly ttlSeconds = Number(process.env.SESSION_TTL_SECONDS ?? 120),
+    private readonly ttlSeconds = SESSION_TTL_SECONDS,
     private readonly now = () => Date.now(),
     private readonly sessionGuard?: SessionGuard,
   ) {}

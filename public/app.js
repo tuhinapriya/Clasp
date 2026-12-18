@@ -232,7 +232,9 @@ async function loadState() {
   $('#vexo-connect').textContent = `Connect band ${state.bandNumber}`;
   $('#vexo-connect').disabled = !state.vexoSdkReady;
   applyVexoState(data.hardware.vexo);
-  $('#payment-limit').textContent = '$5.00 · USD · demo merchant';
+  const amount = Number(data.stripe?.limitCents ?? 500);
+  const currency = String(data.stripe?.currency ?? 'usd').toUpperCase();
+  $('#payment-limit').textContent = `$${(amount / 100).toFixed(2)} · ${currency} · demo merchant`;
   $('#today-date').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).toUpperCase();
   for (const event of data.events ?? []) {
     addEvent(event, false);
@@ -261,7 +263,8 @@ function connectEvents() {
 
 async function post(path, body = {}) {
   const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const result = await response.json();
+  const raw = await response.text();
+  const result = raw ? JSON.parse(raw) : {};
   if (!response.ok) throw new Error(result.error ?? 'Request failed');
   return result;
 }

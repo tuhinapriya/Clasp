@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { publish } from '../events.js';
 import { AuthorizationService } from '../auth/authorization.js';
+import { STRIPE_CURRENCY } from '../config.js';
 
 export const requestScope = new AsyncLocalStorage<{ requestId: string; demo?: boolean; isStillValid?: () => boolean; getEvidence?: () => unknown }>();
 export interface PaymentGateway {
@@ -58,7 +59,7 @@ export class ProtectedPaymentTool {
   }
 
   private async runOnce(input: { amountUsd: number; merchantId: string }, requestId: string): Promise<PaymentOutcome> {
-    const args = { amountCents: Math.round(input.amountUsd * 100), merchantId: input.merchantId, currency: process.env.STRIPE_CURRENCY ?? 'usd' };
+    const args = { amountCents: Math.round(input.amountUsd * 100), merchantId: input.merchantId, currency: STRIPE_CURRENCY };
     publish('agent.tool.requested', { requestId, tool: 'create_test_payment', requestedAction: { amountUsd: input.amountUsd, merchantId: input.merchantId, currency: args.currency } });
 
     const requestedAction = { tool: 'create_test_payment', amountUsd: input.amountUsd, merchantId: input.merchantId };
