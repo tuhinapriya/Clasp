@@ -26,6 +26,7 @@ If evidence is missing, stale, malformed, mismatched, or disconnected, Clasp den
 - Voice: local ECAPA speaker embedding similarity with quality gates.
 - PPG: experimental Pulse-PPG/morphology workflow in `clasp-ppg`.
 - The repository intentionally preserves experimental uncertainty behavior where calibration is incomplete.
+- Early local PPG feasibility captures showed overlapping genuine/impostor similarity ranges, so calibration may produce no usable threshold and must fail closed as `UNCERTAIN`.
 - A `MATCH` in this codebase is a demo signal, not production identity assurance.
 
 ## Evaluation and claim boundaries
